@@ -8,6 +8,10 @@ It is served at **<https://mirror.framemark.io>** by GitHub Pages from the `gh-p
 and refreshed every hour by [`.github/workflows/mirror.yml`](.github/workflows/mirror.yml),
 which runs `framemark mirror sync`.
 
+**Health.** [`.github/workflows/health.yml`](.github/workflows/health.yml) checks every 10
+minutes that the registry answers `/healthz` and that this mirror synced within the last 3
+hours. A failed run emails the repo owner.
+
 **What uses it.** The framemark CLI, SDK and browser extension read from the registry, and from
 this mirror only when the registry doesn't answer (roadmap #26). Writes (registering, anchoring,
 publishing) still need the registry.

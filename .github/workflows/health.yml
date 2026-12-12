@@ -1,0 +1,48 @@
+# Uptime check for the registry and freshness check for this mirror (roadmap #26, D7). A failed
+# run is the alarm: GitHub emails the owner. Scheduled runs can start several minutes late, so
+# this catches an outage within about 10-30 minutes; a hosted monitor (UptimeRobot, Better
+# Stack) does it within a minute or two if that's ever needed.
+name: Health
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"        # every 10 minutes
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: health
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Three tries, 20 s apart, so a single slow answer or a redeploy doesn't page anyone.
+      - name: Registry answers /healthz
+        run: |
+          for try in 1 2 3; do
+            body=$(curl -fsS --max-time 10 https://registry.framemark.io/healthz) &&
+              echo "$body" | grep -q '"ok":true' && { echo "OK: $body"; exit 0; }
+            echo "Try $try failed: ${body:-no answer}"
+            [ "$try" -lt 3 ] && sleep 20
+          done
+          echo "::error::registry.framemark.io/healthz failed 3 times"
+          exit 1
+
+      # The sync runs hourly; more than 3 hours since the last one means it is failing or
+      # was disabled. Clients still verify a stale mirror, but it can't vouch for anything new.
+      - name: Mirror is fresh
+        if: always()
+        run: |
+          synced=$(curl -fsS --max-time 10 https://mirror.framemark.io/mirror.json |
+            python3 -c 'import json,sys; print(json.load(sys.stdin)["synced_at"])')
+          age=$(( $(date +%s) - synced ))
+          echo "Mirror last synced $((age / 60)) minutes ago."
+          if [ "$age" -gt 10800 ]; then
+            echo "::error::mirror.framemark.io is $((age / 3600)) hours old (limit 3)"
+            exit 1
+          fi
