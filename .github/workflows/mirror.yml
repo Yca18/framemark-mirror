@@ -31,8 +31,10 @@ jobs:
         with:
           python-version: "3.12"
 
+      # 0.2.0 and later write only the bucket level clients ask for (about 2.5x smaller
+      # than 0.1.0's layout).
       - name: Install framemark
-        run: pip install "framemark==0.1.0"
+        run: pip install "framemark==0.2.0"
 
       # The sync checks the head's signature against the pinned log key below (never one the
       # registry offers), rebuilds the tree from every entry, replays every record, and refuses
