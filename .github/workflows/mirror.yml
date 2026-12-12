@@ -31,8 +31,11 @@ jobs:
         with:
           python-version: "3.12"
 
+      # A commit of Yca18/framemark, pinned by full SHA: since #20 the sync writes only the
+      # bucket level clients ask for (about 2.5x smaller than 0.1.0's layout). Move to a PyPI
+      # release once one includes it.
       - name: Install framemark
-        run: pip install "framemark==0.1.0"
+        run: pip install "framemark @ git+https://github.com/Yca18/framemark@c4be5b1262962e39c736fbf1a9b8bc5b363bef6d"
 
       # The sync checks the head's signature against the pinned log key below (never one the
       # registry offers), rebuilds the tree from every entry, replays every record, and refuses
