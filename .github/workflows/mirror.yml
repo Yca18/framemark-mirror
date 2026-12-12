@@ -1,0 +1,58 @@
+# Copies the framemark registry's public data to the gh-pages branch every hour, served by
+# GitHub Pages at https://mirror.framemark.io (roadmap #26, D6). The framemark CLI, SDK and
+# browser extension read from it only when registry.framemark.io doesn't answer, and verify
+# everything they read there exactly as they verify the registry: signed tree head, Merkle
+# proofs, manifest signatures. So this mirror can lag or go missing, but it can't forge.
+name: Mirror the registry
+
+on:
+  schedule:
+    - cron: "17 * * * *"          # hourly
+  workflow_dispatch:
+
+permissions:
+  contents: write                 # push to gh-pages
+
+concurrency:
+  group: mirror
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: gh-pages
+          path: site
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install framemark
+        run: pip install "framemark==0.1.0"
+
+      # The sync checks the head's signature against the pinned log key below (never one the
+      # registry offers), rebuilds the tree from every entry, replays every record, and refuses
+      # a head that isn't consistent with the one already here (exit 2, the run fails and
+      # GitHub emails the owner). Nothing is written then.
+      - name: Sync from the registry
+        env:
+          FRAMEMARK_LOG_PUBLIC_KEY: "9L77LEIikScE2KUWh2wIoRrUuTyP4eIGy2kKEgrrRG4="
+        run: framemark mirror sync https://registry.framemark.io site
+
+      - name: Publish
+        working-directory: site
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Nothing changed."
+            exit 0
+          fi
+          size=$(python -c 'import json; print(json.load(open("mirror.json"))["tree_size"])')
+          git commit -q -m "Mirror at tree size $size"
+          git push -q origin gh-pages
